@@ -12,10 +12,14 @@ services:
         sync: false
       - key: API_KEY
         sync: false
+      - key: UNIVERSAL_API_KEY
+        sync: false
       - key: JS_API_URL
         value: https://hoon-js-api.onrender.com
       - key: PYTHON_API_URL
         value: https://hoon-python-api.onrender.com
+      - key: UNIVERSAL_API_URL
+        value: https://hoon-universal-downloader-api.onrender.com
       - key: BOT_NAME
         value: TESSA DOWNLOADER BOT
       - key: MAX_FILE_SIZE_MB
