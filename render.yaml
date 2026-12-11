@@ -1,0 +1,22 @@
+services:
+  - type: worker
+    name: tessa-downloader-bot
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 24
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: API_KEY
+        sync: false
+      - key: JS_API_URL
+        value: https://hoon-js-api.onrender.com
+      - key: PYTHON_API_URL
+        value: https://hoon-python-api.onrender.com
+      - key: BOT_NAME
+        value: TESSA DOWNLOADER BOT
+      - key: MAX_FILE_SIZE_MB
+        value: "48"
