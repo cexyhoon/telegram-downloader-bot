@@ -17,7 +17,8 @@ async function main() {
     { command: "start", description: "Start the downloader bot" },
     { command: "help", description: "How to use the bot" },
     { command: "about", description: "About this bot" },
-    { command: "ping", description: "Check bot status" }
+    { command: "ping", description: "Check bot status" },
+    { command: "engines", description: "Check downloader engine status" }
   ]);
 
   await new Promise((resolve, reject) => {
