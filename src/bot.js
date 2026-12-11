@@ -1,4 +1,4 @@
-const { Bot, InlineKeyboard } = require("grammy");
+const { Bot, InlineKeyboard, InputFile } = require("grammy");
 const path = require("node:path");
 const fs = require("node:fs");
 const config = require("./config");
@@ -42,13 +42,13 @@ bot.on("message:text", async (ctx) => {
     const caption = `✅ Download complete • ${result.platform.toUpperCase()}\n📦 ${(result.size / 1024 / 1024).toFixed(2)} MB`;
 
     if (result.kind === "video") {
-      await ctx.replyWithVideo(stream, { caption, supports_streaming: true });
+      await ctx.replyWithVideo(new InputFile(stream, filename), { caption, supports_streaming: true });
     } else if (result.kind === "photo") {
-      await ctx.replyWithPhoto(stream, { caption });
+      await ctx.replyWithPhoto(new InputFile(stream, filename), { caption });
     } else if (result.kind === "audio") {
-      await ctx.replyWithAudio(stream, { caption, title: "Downloaded audio" });
+      await ctx.replyWithAudio(new InputFile(stream, filename), { caption, title: "Downloaded audio" });
     } else {
-      await ctx.replyWithDocument(stream, { caption, filename });
+      await ctx.replyWithDocument(new InputFile(stream, filename), { caption, filename });
     }
     await ctx.api.deleteMessage(chatId, status.message_id).catch(() => {});
   } catch (error) {
