@@ -7,8 +7,6 @@ const { Transform } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
 const config = require("./config");
 
-const headers = { "X-API-Key": config.apiKey, "User-Agent": "TessaDownloaderBot/1.0" };
-
 function classifyUrl(raw) {
   let url;
   try { url = new URL(raw); } catch { throw new Error("লিংকটি সঠিক URL নয়।"); }
@@ -20,53 +18,48 @@ function classifyUrl(raw) {
   if (host === "youtube.com" || host.endsWith(".youtube.com") || host === "youtu.be") return "youtube";
   if (host === "pinterest.com" || host.endsWith(".pinterest.com") || host === "pin.it") return "pinterest";
   if (host === "soundcloud.com" || host.endsWith(".soundcloud.com")) return "soundcloud";
-  throw new Error("এই মুহূর্তে TikTok, Facebook, Instagram, YouTube, Pinterest ও SoundCloud লিংক সাপোর্ট করে।");
+  return "other";
 }
 
-function endpointFor(platform, url) {
+function legacyEndpointFor(platform, url) {
   const encoded = encodeURIComponent(url);
   switch (platform) {
-    case "tiktok": return { method: "GET", base: config.pythonApi, path: `/api/tiktok/stream?url=${encoded}`, ext: ".mp4", kind: "video" };
-    case "facebook": return { method: "GET", base: config.pythonApi, path: `/api/facebook/download?url=${encoded}`, ext: ".mp4", kind: "video" };
+    case "tiktok": return { method: "GET", base: config.pythonApi, path: `/api/tiktok/stream?url=${encoded}`, ext: ".mp4", kind: "video", apiKey: config.apiKey, engine: "Hoon Python API" };
+    case "facebook": return { method: "GET", base: config.pythonApi, path: `/api/facebook/download?url=${encoded}`, ext: ".mp4", kind: "video", apiKey: config.apiKey, engine: "Hoon Python API" };
     case "instagram": {
       const isPost = /\/(p|tv)\//i.test(new URL(url).pathname);
-      return { method: "GET", base: config.pythonApi, path: `${isPost ? "/instagram/image" : "/instagram/video"}?url=${encoded}`, ext: isPost ? ".jpg" : ".mp4", kind: isPost ? "photo" : "video" };
+      return { method: "GET", base: config.pythonApi, path: `${isPost ? "/instagram/image" : "/instagram/video"}?url=${encoded}`, ext: isPost ? ".jpg" : ".mp4", kind: isPost ? "photo" : "video", apiKey: config.apiKey, engine: "Hoon Python API" };
     }
-    case "youtube": return { method: "POST", base: config.pythonApi, path: "/download", data: { url, quality: "best", audio_only: false }, ext: ".mp4", kind: "video" };
-    case "pinterest": return { method: "GET", base: config.jsApi, path: `/api/download/mp4?url=${encoded}`, ext: ".mp4", kind: "video" };
-    case "soundcloud": return { method: "GET", base: config.jsApi, path: `/soundcloud/download?q=${encoded}`, ext: ".mp3", kind: "audio" };
-    default: throw new Error("Unsupported platform");
+    case "youtube": return { method: "POST", base: config.pythonApi, path: "/download", data: { url, quality: "best", audio_only: false }, ext: ".mp4", kind: "video", apiKey: config.apiKey, engine: "Hoon Python API" };
+    case "pinterest": return { method: "GET", base: config.jsApi, path: `/api/download/mp4?url=${encoded}`, ext: ".mp4", kind: "video", apiKey: config.apiKey, engine: "Hoon JS API" };
+    case "soundcloud": return { method: "GET", base: config.jsApi, path: `/soundcloud/download?q=${encoded}`, ext: ".mp3", kind: "audio", apiKey: config.apiKey, engine: "Hoon JS API" };
+    default: return null;
   }
 }
 
-async function downloadMedia(rawUrl) {
-  const platform = classifyUrl(rawUrl);
-  const route = endpointFor(platform, rawUrl);
-  const filePath = path.join(os.tmpdir(), `tessa-${Date.now()}-${Math.random().toString(16).slice(2)}${route.ext}`);
+function universalEndpoint(url) {
+  return { method: "POST", base: config.universalApi, path: "/download", data: { url, format: "best", audio_only: false }, ext: ".mp4", kind: "video", apiKey: config.universalApiKey, engine: "Hoon Universal Downloader" };
+}
+
+async function streamRoute(route, filePath) {
   const response = await axios({
-    method: route.method,
-    url: route.base + route.path,
-    data: route.data,
-    headers: { ...headers, ...(route.data ? { "Content-Type": "application/json" } : {}) },
-    responseType: "stream",
-    timeout: 180000,
-    maxRedirects: 5,
+    method: route.method, url: route.base + route.path, data: route.data,
+    headers: { ...(route.apiKey ? { "X-API-Key": route.apiKey } : {}), "User-Agent": "HoonTelegramDownloader/1.1", ...(route.data ? { "Content-Type": "application/json" } : {}) },
+    responseType: "stream", timeout: config.downloadTimeoutMs, maxRedirects: 5,
+    maxContentLength: config.maxFileBytes, maxBodyLength: config.maxFileBytes,
     validateStatus: (status) => status >= 200 && status < 300
   });
-
   const contentType = String(response.headers["content-type"] || "").toLowerCase();
   if (contentType.includes("application/json") || contentType.includes("text/html")) {
     let body = "";
     for await (const chunk of response.data) body += chunk.toString();
-    throw new Error(body.slice(0, 500) || "API থেকে মিডিয়া ফাইল পাওয়া যায়নি।");
+    throw new Error(body.slice(0, 450) || "API থেকে মিডিয়া ফাইল পাওয়া যায়নি।");
   }
-
   const declared = Number(response.headers["content-length"] || 0);
   if (declared > config.maxFileBytes) {
     response.data.destroy();
-    throw new Error(`ফাইলটি Telegram-এর বট সীমার চেয়ে বড় (সর্বোচ্চ ${Math.floor(config.maxFileBytes / 1024 / 1024)} MB)।`);
+    throw new Error(`ফাইলটি Telegram upload limit অতিক্রম করেছে (সর্বোচ্চ ${Math.floor(config.maxFileBytes / 1024 / 1024)} MB)।`);
   }
-
   let total = 0;
   const limiter = new Transform({
     transform(chunk, encoding, callback) {
@@ -75,23 +68,33 @@ async function downloadMedia(rawUrl) {
       callback(null, chunk);
     }
   });
+  try { await pipeline(response.data, limiter, fs.createWriteStream(filePath)); }
+  catch (error) { await fsp.rm(filePath, { force: true }).catch(() => {}); throw error; }
+  if (!total) { await fsp.rm(filePath, { force: true }).catch(() => {}); throw new Error("API খালি ফাইল পাঠিয়েছে।"); }
+  return { filePath, kind: route.kind, size: total, engine: route.engine, ext: route.ext };
+}
 
-  try {
-    await pipeline(response.data, limiter, fs.createWriteStream(filePath));
-  } catch (error) {
-    await fsp.rm(filePath, { force: true }).catch(() => {});
-    throw error;
+async function downloadMedia(rawUrl) {
+  const platform = classifyUrl(rawUrl);
+  const routes = [];
+  if (config.universalApi && config.universalApiKey) routes.push(universalEndpoint(rawUrl));
+  const legacy = legacyEndpointFor(platform, rawUrl);
+  if (legacy) routes.push(legacy);
+  if (!routes.length) throw new Error("Universal API configuration missing. Set UNIVERSAL_API_URL and UNIVERSAL_API_KEY.");
+  const errors = [];
+  for (const route of routes) {
+    const filePath = path.join(os.tmpdir(), `hoon-dl-${Date.now()}-${Math.random().toString(16).slice(2)}${route.ext}`);
+    try { return { ...(await streamRoute(route, filePath)), platform }; }
+    catch (error) {
+      await fsp.rm(filePath, { force: true }).catch(() => {});
+      const status = error.response?.status ? `HTTP ${error.response.status}: ` : "";
+      errors.push(`${route.engine}: ${status}${error.message || "download failed"}`);
+    }
   }
-
-  if (total === 0) {
-    await fsp.rm(filePath, { force: true }).catch(() => {});
-    throw new Error("API খালি ফাইল পাঠিয়েছে।");
-  }
-  return { filePath, platform, kind: route.kind, size: total };
+  throw new Error(errors.join("\n").slice(0, 900) || "কোনো downloader engine কাজ করেনি।");
 }
 
 async function removeFile(filePath) {
   if (filePath) await fsp.rm(filePath, { force: true }).catch(() => {});
 }
-
 module.exports = { downloadMedia, removeFile, classifyUrl };
