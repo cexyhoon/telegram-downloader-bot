@@ -1,49 +1,32 @@
-# TESSA DOWNLOADER BOT
+# Hoon Universal Telegram Downloader Bot
 
-A standalone Telegram media downloader powered by the Hoon JS API and Hoon Python API. This repository is separate from the existing TESSA Telegram bot.
+Standalone Telegram downloader bot. It uses the Hoon Universal Downloader API first for any public HTTP(S) media URL, then falls back to the existing Hoon Python/JS API routes for known platforms if the universal API fails.
 
-## Supported links
-
-- TikTok — Hoon Python API: `/api/tiktok/stream`
-- Facebook — Hoon Python API: `/api/facebook/download`
-- Instagram — Hoon Python API: `/instagram/video` and `/instagram/image`
-- YouTube — Hoon Python API: `POST /download`
-- Pinterest — Hoon JS API: `/api/download/mp4`
-- SoundCloud — Hoon JS API: `/soundcloud/download`
-
-The bot sends the downloaded media back to the same Telegram chat. Private or login-protected media may not be available from the APIs.
-
-## Requirements
-
-- Node.js 24+
-- Telegram bot token from BotFather
-- Shared `API_KEY` configured on both Hoon API services
-
-## Run locally
-
-```bash
-npm ci
-cp .env.example .env
-# Set TELEGRAM_BOT_TOKEN and API_KEY in .env
-npm start
-```
-
-## Render deployment
-
-This repository includes `render.yaml` for a background worker. Create a new Render service from this repository and add these secrets in the Render environment:
-
-- `TELEGRAM_BOT_TOKEN`
-- `API_KEY`
-
-The API base URLs are configured to the current Hoon deployments by default. No API key or Telegram token is stored in Git.
+## Engines
+- Primary: `https://hoon-universal-downloader-api.onrender.com/download`
+- Fallback: existing Hoon Python API (TikTok, Facebook, Instagram, YouTube)
+- Fallback: existing Hoon JS API (Pinterest, SoundCloud)
 
 ## Commands
-
 - `/start` — Welcome
-- `/help` — Usage instructions
-- `/about` — Bot information
-- `/ping` — Status check
+- `/help` — Usage
+- `/about` — Bot info
+- `/ping` — Bot status
+- `/engines` — Check yt-dlp, Streamlink and FFmpeg availability
 
-## Configuration
+## Environment
+Required:
+- `TELEGRAM_BOT_TOKEN`
+- `UNIVERSAL_API_KEY` — must match the `API_KEY` configured on the Universal Downloader Render service
 
-See [.env.example](.env.example). Set `MAX_FILE_SIZE_MB` lower or higher according to the Telegram Bot API upload limit and your hosting resources.
+Optional:
+- `API_KEY` — legacy Hoon JS/Python API key and fallback for UNIVERSAL_API_KEY if the same secret is intentionally shared
+- `UNIVERSAL_API_URL` — defaults to the Hoon Universal Downloader URL
+- `JS_API_URL`, `PYTHON_API_URL`
+- `MAX_FILE_SIZE_MB` — defaults to 48 MB for Telegram upload
+- `DOWNLOAD_TIMEOUT_MS` — defaults to 240000
+
+## Deploy
+Deploy this repository as a Render Background Worker with `npm ci` and `npm start`. Add the environment variables above in Render. Never commit bot tokens or API keys.
+
+Only download media you own or are authorized to save. Private/login-protected content, DRM, and access-control bypass are not supported. Extractor availability changes; a listed site is not a guarantee that every link will work.
