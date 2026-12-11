@@ -13,19 +13,24 @@ const server = http.createServer((req, res) => {
 });
 
 async function main() {
-  await bot.api.setMyCommands([
-    { command: "start", description: "Start the downloader bot" },
-    { command: "help", description: "How to use the bot" },
-    { command: "about", description: "About this bot" },
-    { command: "ping", description: "Check bot status" },
-    { command: "engines", description: "Check downloader engine status" }
-  ]);
-
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, "0.0.0.0", resolve);
   });
   console.log(`Health server listening on port ${port}`);
+
+  try {
+    await bot.api.setMyCommands([
+      { command: "start", description: "Start the downloader bot" },
+      { command: "help", description: "How to use the bot" },
+      { command: "about", description: "About this bot" },
+      { command: "ping", description: "Check bot status" },
+      { command: "engines", description: "Check downloader engine status" }
+    ]);
+    console.log("Telegram command menu synced");
+  } catch (error) {
+    console.warn("Could not sync Telegram command menu; continuing startup:", error.message);
+  }
 
   bot.start({
     onStart: (info) => console.log(`@ ${info.username} is running`),
